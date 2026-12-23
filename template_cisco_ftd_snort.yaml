@@ -1,0 +1,739 @@
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    - uuid: 307f4f8025ce4f7697c70b2c8367cd3c
+      name: 'Templates/Network devices'
+  templates:
+    - uuid: d42cca2455f14489923de161914d7fa3
+      template: 'APP Cisco FW Snort monitoring'
+      name: 'APP Cisco FW Snort monitoring'
+      description: 'Cisco Secure Firewall (FTD 7.x) - Snort monitoring cez SNMP: CPU Snortu a systemu, Snort statistiky (passed/blocked/injected/bypassed packets, flows), ASP drop pocitadla Snortu (snort-down, snort-busy, snort-drop, blacklist/block, ips-fail-close) a miera intrusion eventov. Repo: github.com/DuprTECH/Zabbix-Cisco-FTD-Snort-monitoring'
+      groups:
+        - name: 'Templates/Network devices'
+      items:
+        - uuid: 91da9b7a935f47fca816955c8d6c711f
+          name: 'Snort: ASP drops Busy+Down+Drop'
+          type: CALCULATED
+          key: snort.asp.bdd
+          delay: 2m
+          units: pkts
+          params: 'last(//snort.asp.drop[snort-busy])+last(//snort.asp.drop[snort-busy-no-app-info])+last(//snort.asp.drop[snort-busy-inline-flow])+last(//snort.asp.drop[snort-busy-in-fp])+last(//snort.asp.drop[snort-busy-not-fp])+last(//snort.asp.drop[snort-down])+last(//snort.asp.drop[snort-down-no-app-info])+last(//snort.asp.drop[snort-down-inline-flow])+last(//snort.asp.drop[snort-down-in-fp])+last(//snort.asp.drop[snort-down-not-fp])+last(//snort.asp.drop[snort-drop])'
+          description: 'Sucet ako graf FMC ''ASP Drops - Snort Busy, Snort Down, Snort Drop'' (za 2 min).'
+          tags:
+            - tag: component
+              value: snort
+          triggers:
+            - uuid: ab3663052fd5401ba1e4f8b222650d22
+              expression: 'avg(/APP Cisco FW Snort monitoring/snort.asp.bdd,1h)>{$SNORT.DROP.GROWTH}*avg(/APP Cisco FW Snort monitoring/snort.asp.bdd,1d) and avg(/APP Cisco FW Snort monitoring/snort.asp.bdd,1h)>{$SNORT.DROP.MIN}'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'avg(/APP Cisco FW Snort monitoring/snort.asp.bdd,1h)<2*avg(/APP Cisco FW Snort monitoring/snort.asp.bdd,1d)'
+              name: 'Snort: Busy/Down/Drop drops growing ({$SNORT.DROP.GROWTH}x over 24h average)'
+              priority: AVERAGE
+              description: 'Pred vypadkom Snortu dropy niekolko hodin rastu (rampa), potom spadnu na 0. Vcasne varovanie.'
+              tags:
+                - tag: component
+                  value: snort
+        - uuid: 461bba0695e843d5afc2a48b180621b3
+          name: 'Snort: ASP drops Blocklisted+Blocked'
+          type: CALCULATED
+          key: snort.asp.blocked
+          delay: 2m
+          units: pkts
+          params: 'last(//snort.asp.drop[snort-blacklist])+last(//snort.asp.drop[snort-block])'
+          description: 'Sucet ako graf FMC ''ASP Drops - Packets Blocklisted by Snort, Packets Blocked by Snort'' (za 2 min).'
+          tags:
+            - tag: component
+              value: snort
+        - uuid: af3145b007f74ddfaf74799a38f1ff74
+          name: 'Snort: ASP drops blks-export-lim'
+          type: DEPENDENT
+          key: 'snort.asp.drop[blks-export-lim]'
+          units: pkts
+          description: 'Blocks hit limit. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''blks-export-lim'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 2fc1acab6166494688f2629641675ede
+          name: 'Snort: ASP drops ips-fail-close'
+          type: DEPENDENT
+          key: 'snort.asp.drop[ips-fail-close]'
+          units: pkts
+          description: 'IPS card is down (fail-close). Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''ips-fail-close'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+          triggers:
+            - uuid: ad27ccd482f14d27b6e027e094da17ff
+              expression: 'sum(/APP Cisco FW Snort monitoring/snort.asp.drop[ips-fail-close],5m)>0'
+              name: 'Snort: IPS fail-close drops'
+              priority: HIGH
+              tags:
+                - tag: component
+                  value: snort
+        - uuid: ecc336f56ded4b33b82f0d101b59d554
+          name: 'Snort: ASP drops snort-blacklist'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-blacklist]'
+          units: pkts
+          description: 'Packet is blacklisted by snort (FMC: Packets Blocklisted by Snort). Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-blacklist'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: df7a552542134cc090507a52d1f7e659
+          name: 'Snort: ASP drops snort-block'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-block]'
+          units: pkts
+          description: 'Packet is blocked as requested by snort (FMC: Packets Blocked by Snort). Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-block'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: c76c5c26193845c6a6a2dc26de1788c4
+          name: 'Snort: ASP drops snort-busy-in-fp'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-busy-in-fp]'
+          units: pkts
+          description: 'Snort instance busy in full proxy. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-busy-in-fp'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: eb93ae19288e43e381db6a585bf2dd40
+          name: 'Snort: ASP drops snort-busy-inline-flow'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-busy-inline-flow]'
+          units: pkts
+          description: 'Snort instance busy for inline flow. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-busy-inline-flow'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: a9362846b70d4e08987e4849a3106891
+          name: 'Snort: ASP drops snort-busy-no-app-info'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-busy-no-app-info]'
+          units: pkts
+          description: 'Snort instance busy with no app info. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-busy-no-app-info'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 51ef5a04a39743e49c17e47459129fda
+          name: 'Snort: ASP drops snort-busy-not-fp'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-busy-not-fp]'
+          units: pkts
+          description: 'Snort instance busy not in full proxy. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-busy-not-fp'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 1f341066cfa44aeca99c3dcd846b49e2
+          name: 'Snort: ASP drops snort-busy'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-busy]'
+          units: pkts
+          description: 'Snort instance is busy. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-busy'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 0eb298f57cf848f4a486a3293e1959a5
+          name: 'Snort: ASP drops snort-down-in-fp'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-down-in-fp]'
+          units: pkts
+          description: 'Snort instance down in full proxy. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-down-in-fp'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: fa4c0af0100546ba993969e8adc78217
+          name: 'Snort: ASP drops snort-down-inline-flow'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-down-inline-flow]'
+          units: pkts
+          description: 'Snort instance down for inline flow. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-down-inline-flow'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 658e2f917fa74ddc9cc3afa3879b0801
+          name: 'Snort: ASP drops snort-down-no-app-info'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-down-no-app-info]'
+          units: pkts
+          description: 'Snort instance down with no app info. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-down-no-app-info'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: e6a7f5667fae4c298dec6ade3a4ac267
+          name: 'Snort: ASP drops snort-down-not-fp'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-down-not-fp]'
+          units: pkts
+          description: 'Snort instance down not in full proxy. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-down-not-fp'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: dd8e0f632a5f4524a6422621c6b7e135
+          name: 'Snort: ASP drops snort-down'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-down]'
+          units: pkts
+          description: 'Snort instance is down. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-down'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 2f9024e96ea84be6865bce9b5f8ddbae
+          name: 'Snort: ASP drops snort-drop'
+          type: DEPENDENT
+          key: 'snort.asp.drop[snort-drop]'
+          units: pkts
+          description: 'Snort requested to drop the frame. Pocet dropov za interval zberu.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[?(@[''{#NAME}'']==''snort-drop'')][''{#CNT}''].first()'
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 9ec13418b9114d278b5911849514859d
+          name: 'Snort: ASP drop table (walk)'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.9.9.491.1.5.3.3.1.2,1.3.6.1.4.1.9.9.491.1.5.3.3.1.4]'
+          key: snort.asp.walk
+          delay: 2m
+          history: '0'
+          value_type: TEXT
+          description: 'ASP drop reasons (nazov + Counter32), prevedene na JSON.'
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#NAME}'
+                - 1.3.6.1.4.1.9.9.491.1.5.3.3.1.2
+                - '0'
+                - '{#CNT}'
+                - 1.3.6.1.4.1.9.9.491.1.5.3.3.1.4
+                - '0'
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 423629d2505546a08c26d73d5fdba664
+          name: 'Snort: CPU utilization'
+          type: DEPENDENT
+          key: snort.cpu
+          units: '%'
+          description: 'Priemerne CPU vsetkych Snort instancii (1 min). Riadok cpmCPUTotalTable podla {$SNORT.CPU.ROW.FROM.END}.'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  
+                  var off = parseInt('{$SNORT.CPU.ROW.FROM.END}', 10);
+                  var rows = [];
+                  value.split('\n').forEach(function (l) {
+                      var m = l.match(/\.(\d+) = \w+: (\d+)/);
+                      if (m) rows.push([parseInt(m[1], 10), parseInt(m[2], 10)]);
+                  });
+                  rows.sort(function (a, b) { return a[0] - b[0]; });
+                  if (rows.length <= off) throw 'CPU table has only ' + rows.length + ' rows';
+                  return rows[rows.length - 1 - off][1];
+                  
+          master_item:
+            key: snort.cpu.walk
+          tags:
+            - tag: component
+              value: snort
+          triggers:
+            - uuid: 6d1f3d5c21574227a83f8ced9c6b02af
+              expression: 'min(/APP Cisco FW Snort monitoring/snort.cpu,5m)>{$SNORT.CPU.MAX.WARN}'
+              name: 'Snort: High CPU utilization (over {$SNORT.CPU.MAX.WARN}% for 5m)'
+              priority: WARNING
+              tags:
+                - tag: component
+                  value: snort
+            - uuid: 6798f35ff7714f9f93cfd08ef392cf61
+              expression: 'nodata(/APP Cisco FW Snort monitoring/snort.cpu,10m)=1'
+              name: 'Snort: No CPU data for 10m'
+              priority: WARNING
+              tags:
+                - tag: component
+                  value: snort
+        - uuid: 2f9f02d8622c4ba4ab82a28140b50a4f
+          name: 'Snort: CPU table (walk)'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.9.9.109.1.1.1.1.7]'
+          key: snort.cpu.walk
+          history: '0'
+          value_type: TEXT
+          description: 'cpmCPUTotal1minRev - cela tabulka, z nej sa vyberaju riadky Snort/system.'
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 9fa1d982e7264a69b9fe5a8836f5fbc8
+          name: 'Snort: Denied flows'
+          type: DEPENDENT
+          key: snort.flows.denied
+          value_type: FLOAT
+          units: fps
+          description: 'FMC: Snort - Denied flows. OID 1.3.6.1.4.1.9.9.491.1.5.3.1.10.0, prepocitane na hodnotu za sekundu.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.9.9.491.1.5.3.1.10.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.stats.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 004a2f5cd1aa42e988ee65c2777ad8da
+          name: 'Snort: End of flows'
+          type: DEPENDENT
+          key: snort.flows.end
+          value_type: FLOAT
+          units: fps
+          description: 'FMC: Snort - End of flow. OID 1.3.6.1.4.1.9.9.491.1.5.3.1.9.0, prepocitane na hodnotu za sekundu.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.9.9.491.1.5.3.1.9.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.stats.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: cfc8bcc22ef34d9591551a4042a7ebd0
+          name: 'Snort: Start of flows'
+          type: DEPENDENT
+          key: snort.flows.start
+          value_type: FLOAT
+          units: fps
+          description: 'FMC: Snort - Start of flows. OID 1.3.6.1.4.1.9.9.491.1.5.3.1.8.0, prepocitane na hodnotu za sekundu.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.9.9.491.1.5.3.1.8.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.stats.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: cfca4f8ca9834e55ab82854b19ecb5a5
+          name: 'Snort: Intrusion events rate (5m avg)'
+          type: SNMP_AGENT
+          snmp_oid: 'get[1.3.6.1.4.1.9.9.491.1.5.3.2.1.0]'
+          key: snort.ips.rate
+          delay: 5m
+          units: events
+          description: 'Miera intrusion eventov, priemer za 300 s. Detaily (signatura, IP) su v syslogu 430001.'
+          tags:
+            - tag: component
+              value: snort
+          triggers:
+            - uuid: b68fbee9a2e9459b9c1f592c28c7aee0
+              expression: 'last(/APP Cisco FW Snort monitoring/snort.ips.rate)>{$SNORT.IPS.RATE.WARN}'
+              name: 'Snort: High intrusion events rate (over {$SNORT.IPS.RATE.WARN})'
+              priority: INFO
+              tags:
+                - tag: component
+                  value: snort
+        - uuid: edba8cc8338c4416985d820c5737898f
+          name: 'Snort: Blocked packets'
+          type: DEPENDENT
+          key: snort.pkts.blocked
+          value_type: FLOAT
+          units: pps
+          description: 'FMC: Snort - Blocked packets. OID 1.3.6.1.4.1.9.9.491.1.5.3.1.2.0, prepocitane na hodnotu za sekundu.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.9.9.491.1.5.3.1.2.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.stats.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 797c3e25e8204f319ad5901b9e55744b
+          name: 'Snort: Packets bypassed due to Snort busy'
+          type: DEPENDENT
+          key: snort.pkts.bypass.busy
+          value_type: FLOAT
+          units: pps
+          description: 'FMC: Snort - Packets bypassed due to Snort busy. OID 1.3.6.1.4.1.9.9.491.1.5.3.1.4.0, prepocitane na hodnotu za sekundu.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.9.9.491.1.5.3.1.4.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.stats.walk
+          tags:
+            - tag: component
+              value: snort
+          triggers:
+            - uuid: c22c427e207546e08851fe1c34df5d0e
+              expression: 'avg(/APP Cisco FW Snort monitoring/snort.pkts.bypass.busy,5m)>{$SNORT.BYPASS.BUSY.MAX}'
+              name: 'Snort: Packets bypassed - Snort busy (over {$SNORT.BYPASS.BUSY.MAX} pps)'
+              priority: WARNING
+              tags:
+                - tag: component
+                  value: snort
+        - uuid: 42a59da328374a50bd7f01110ec3db35
+          name: 'Snort: Packets bypassed due to Snort down'
+          type: DEPENDENT
+          key: snort.pkts.bypass.down
+          value_type: FLOAT
+          units: pps
+          description: 'FMC: Snort - Packets bypassed due to Snort down. OID 1.3.6.1.4.1.9.9.491.1.5.3.1.5.0, prepocitane na hodnotu za sekundu.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.9.9.491.1.5.3.1.5.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.stats.walk
+          tags:
+            - tag: component
+              value: snort
+          triggers:
+            - uuid: 64b1c6aab54a408997a25c05efc3cec1
+              expression: 'min(/APP Cisco FW Snort monitoring/snort.pkts.bypass.down,5m)>0'
+              name: 'Snort: Packets bypassed - Snort down'
+              priority: HIGH
+              description: 'Prevadzka ide mimo Snort (fail-open), lebo Snort instancia nebezi. Inspekcia nefunguje.'
+              tags:
+                - tag: component
+                  value: snort
+        - uuid: d2201357e3924d7fa590a915cabb2019
+          name: 'Snort: Injected packets'
+          type: DEPENDENT
+          key: snort.pkts.injected
+          value_type: FLOAT
+          units: pps
+          description: 'FMC: Snort - Injected packets. OID 1.3.6.1.4.1.9.9.491.1.5.3.1.3.0, prepocitane na hodnotu za sekundu.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.9.9.491.1.5.3.1.3.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.stats.walk
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 4db098f7a3a8449e892dde9dd2121a68
+          name: 'Snort: Passed packets'
+          type: DEPENDENT
+          key: snort.pkts.passed
+          value_type: FLOAT
+          units: pps
+          description: 'FMC: Snort - Passed packets. OID 1.3.6.1.4.1.9.9.491.1.5.3.1.1.0, prepocitane na hodnotu za sekundu.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.9.9.491.1.5.3.1.1.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.stats.walk
+          tags:
+            - tag: component
+              value: snort
+          triggers:
+            - uuid: 41a6eb690b19412190bf5f74f94a35bc
+              expression: 'max(/APP Cisco FW Snort monitoring/snort.pkts.passed,10m)=0 and max(/APP Cisco FW Snort monitoring/snort.pkts.passed,1d)>{$SNORT.PASSED.MIN}'
+              name: 'Snort: No traffic passed through Snort for 10m'
+              priority: HIGH
+              description: 'Snort prestal spracovavat prevadzku (rovnaky priebeh ako pri vypadku 05/2026). Po HA failoveri sa spusti aj na zariadeni, ktore preslo do standby.'
+              tags:
+                - tag: component
+                  value: snort
+        - uuid: 835a080046e941bb86fcdd9385fab96a
+          name: 'Snort: statistics (walk)'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.9.9.491.1.5.3.1]'
+          key: snort.stats.walk
+          history: '0'
+          value_type: TEXT
+          description: 'Snort statistiky (Counter64) - rovnake hodnoty ako Snort grafy vo FMC Health Monitor.'
+          tags:
+            - tag: component
+              value: snort
+        - uuid: 90f302d2d8b140049419decf577cd99a
+          name: 'FTD: System CPU utilization'
+          type: DEPENDENT
+          key: snort.system.cpu
+          units: '%'
+          description: 'Systemove procesy FTD (1 min). Riadok podla {$SYSTEM.CPU.ROW.FROM.END}.'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  
+                  var off = parseInt('{$SYSTEM.CPU.ROW.FROM.END}', 10);
+                  var rows = [];
+                  value.split('\n').forEach(function (l) {
+                      var m = l.match(/\.(\d+) = \w+: (\d+)/);
+                      if (m) rows.push([parseInt(m[1], 10), parseInt(m[2], 10)]);
+                  });
+                  rows.sort(function (a, b) { return a[0] - b[0]; });
+                  if (rows.length <= off) throw 'CPU table has only ' + rows.length + ' rows';
+                  return rows[rows.length - 1 - off][1];
+                  
+          master_item:
+            key: snort.cpu.walk
+          tags:
+            - tag: component
+              value: snort
+      tags:
+        - tag: class
+          value: network
+        - tag: target
+          value: cisco-ftd
+      macros:
+        - macro: '{$SNORT.BUSY.MAX}'
+          value: '100'
+          description: 'Max. pocet snort-busy dropov za 5 minut.'
+        - macro: '{$SNORT.BYPASS.BUSY.MAX}'
+          value: '50'
+          description: 'Max. packets/s obidenych Snortom kvoli busy (priemer 5m).'
+        - macro: '{$SNORT.CPU.MAX.WARN}'
+          value: '85'
+          description: 'Prah pre CPU Snortu v %.'
+        - macro: '{$SNORT.CPU.ROW.FROM.END}'
+          value: '1'
+          description: 'Riadok v cpmCPUTotalTable od konca (0 = posledny). Na FTD 7.x je Snort predposledny riadok (n+3).'
+        - macro: '{$SNORT.DROP.GROWTH}'
+          value: '4'
+          description: 'Kolkonasobok 24h priemeru Busy+Down+Drop za poslednu hodinu spusti trigger (rampa pred vypadkom).'
+        - macro: '{$SNORT.DROP.MIN}'
+          value: '500'
+          description: 'Minimalny priemer Busy+Down+Drop za 2 min, pod ktorym sa rast ignoruje.'
+        - macro: '{$SNORT.IPS.RATE.WARN}'
+          value: '50'
+          description: 'Prah pre mieru intrusion eventov.'
+        - macro: '{$SNORT.PASSED.MIN}'
+          value: '100'
+          description: 'Ak Snort za posledny den spracoval aspon tolko pps a teraz 0, ide o vypadok.'
+        - macro: '{$SYSTEM.CPU.ROW.FROM.END}'
+          value: '0'
+          description: 'Systemove CPU = posledny riadok (n+4).'
+  triggers:
+    - uuid: 01447eb9e8e8474a94ce1f2ce601ef45
+      expression: 'sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-busy],5m)+sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-busy-no-app-info],5m)+sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-busy-inline-flow],5m)+sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-busy-in-fp],5m)+sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-busy-not-fp],5m)>{$SNORT.BUSY.MAX}'
+      name: 'Snort: Instance is busy (over {$SNORT.BUSY.MAX} drops in 5m)'
+      priority: WARNING
+      tags:
+        - tag: component
+          value: snort
+    - uuid: 303e7de106ee4f1ab31b5e2992d92ace
+      expression: 'sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-down],5m)>0 or sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-down-no-app-info],5m)>0 or sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-down-inline-flow],5m)>0 or sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-down-in-fp],5m)>0 or sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-down-not-fp],5m)>0'
+      name: 'Snort: Instance is down (snort-down drops)'
+      priority: HIGH
+      description: 'Lina zahadzuje pakety s dovodom snort-down - Snort instancia nebezi alebo sa restartuje.'
+      tags:
+        - tag: component
+          value: snort
+  graphs:
+    - uuid: 31b1d0cfb5414d4faf9f4787fd806eae
+      name: 'Snort: ASP drops Blocklisted/Blocked'
+      graph_items:
+        - color: 9C27B0
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: 'snort.asp.drop[snort-blacklist]'
+        - sortorder: '1'
+          color: FF9800
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: 'snort.asp.drop[snort-block]'
+    - uuid: aa86d2d1fec14feaaf94b0a2cff50321
+      name: 'Snort: ASP drops Busy/Down/Drop'
+      graph_items:
+        - color: 9C27B0
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: snort.asp.bdd
+    - uuid: 3578bfe441e14b269e664b572d0e82e5
+      name: 'Snort: CPU'
+      graph_items:
+        - color: F63100
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: snort.cpu
+        - sortorder: '1'
+          color: 199C0D
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: snort.system.cpu
+    - uuid: 20cc91b251d040e193ed40d2d5560fc5
+      name: 'Snort: Flows'
+      graph_items:
+        - color: FF9800
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: snort.flows.end
+        - sortorder: '1'
+          color: F44336
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: snort.flows.denied
+        - sortorder: '2'
+          color: 4CAF50
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: snort.flows.start
+    - uuid: cc5812eb4cb34d6fa9760d11fec873d6
+      name: 'Snort: Packets bypassed'
+      graph_items:
+        - color: 2196F3
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: snort.pkts.bypass.down
+        - sortorder: '1'
+          color: E91E63
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: snort.pkts.bypass.busy
+    - uuid: cb4ef53501b14f548117fce42f78e2ad
+      name: 'Snort: Passed / Blocked packets'
+      graph_items:
+        - color: E91E63
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: snort.pkts.passed
+        - sortorder: '1'
+          color: 2196F3
+          yaxisside: RIGHT
+          item:
+            host: 'APP Cisco FW Snort monitoring'
+            key: snort.pkts.blocked
