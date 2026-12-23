@@ -133,3 +133,9 @@ Indexes `.6`, `.7`, `.11` and `.12` have no clear match in FMC and are not monit
 ## License
 
 MIT
+
+## Alerting
+
+The triggers that mean "Snort is getting full" carry the tag `notify: it-networking`:
+*High CPU utilization*, *Instance is busy*, *Packets bypassed – Snort busy* and *Busy/Down/Drop drops growing*.
+Use the tag in an action condition (*Tag name `notify` equals `it-networking`*) to send these problems, for example by SMS, to the network team only.
