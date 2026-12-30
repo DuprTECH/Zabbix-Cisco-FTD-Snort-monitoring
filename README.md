@@ -8,7 +8,8 @@ Zabbix **8.0** template for monitoring the **Snort** inspection engine on Cisco 
 - 📦 **Snort statistics** (packets/s and flows/s): passed, blocked, injected, bypassed due to Snort busy / down, start / end / denied flows. These match the *Snort* graphs in the FMC Health Monitor.
 - 🚦 **Traffic stopped detection**: alerts when Snort stops passing traffic. During a real Snort outage, the FMC graphs went flat at zero.
 - 💥 **Snort down / busy detection**: built on the ASP drop counters (`snort-down*`, `snort-busy*`, `ips-fail-close`). When Snort crashes or restarts, Lina starts dropping packets with these reasons.
-- 📈 **Early warning before an outage**: before a Snort outage, the *Snort Busy / Down / Drop* drops grow for several hours and then fall to zero. The template compares the last hour with the 24-hour average and alerts while the ramp is still going.
+- 🆘 **One alert for a stuck Snort**: a single trigger that fires only when Snort stays busy or down for 15 minutes, bypasses traffic or stops passing it. Short busy spikes, which Snort handles on its own, do not fire it. This is the one to send by SMS.
+- 📈 **Early warning before an outage**: before a Snort outage, the *Snort Busy / Down* drops grow for several hours and then fall to zero. The template compares the last hour with the 24-hour average and shows a problem while the ramp is still going.
 - 🛡️ **Intrusion events rate** (5-minute average)
 - 📊 Calculated items and graphs that match the FMC dashboards *ASP Drops – Snort Busy, Snort Down, Snort Drop* and *ASP Drops – Packets Blocklisted by Snort, Packets Blocked by Snort*
 
@@ -32,6 +33,7 @@ Zabbix **8.0** template for monitoring the **Snort** inspection engine on Cisco 
 | Snort: Start of flows / End of flows / Denied flows (fps) | `1.3.6.1.4.1.9.9.491.1.5.3.1.{8,9,10}.0`, change per second | 1m |
 | Snort: ASP drops `<reason>` | ASP drop table `1.3.6.1.4.1.9.9.491.1.5.3.3.1` (name `.2`, counter `.4`) | 2m |
 | Snort: ASP drops Busy+Down+Drop | calculated, sum of all `snort-busy*`, `snort-down*` and `snort-drop` | 2m |
+| Snort ASP drops: busy + down | dependent on the ASP drop walk, sum of every `snort-busy*` and `snort-down*` row (no `snort-drop`, those are normal policy drops) | 2m |
 | Snort: ASP drops Blocklisted+Blocked | calculated, `snort-blacklist` + `snort-block` | 2m |
 
 The ASP drop items show **packets dropped per collection interval** (change of the counter), not the raw counter. Drop reasons are matched by name, not by index, so the template keeps working when the table index changes between FTD versions.
@@ -42,12 +44,13 @@ Monitored drop reasons: `snort-down`, `snort-down-no-app-info`, `snort-down-inli
 
 | Trigger | Severity |
 |---------|----------|
+| **Snort: Stuck or down for 15m – manual restart likely needed** (see [Alerting](#alerting)) | Disaster |
 | Snort: Instance is down (any `snort-down*` drops in 5m) | High |
 | Snort: Packets bypassed – Snort down | High |
 | Snort: No traffic passed through Snort for 10m (and it passed over `{$SNORT.PASSED.MIN}` pps during the last day) | High |
 | Snort: Packets bypassed – Snort busy (over `{$SNORT.BYPASS.BUSY.MAX}` pps) | Warning |
 | Snort: IPS fail-close drops | High |
-| Snort: Busy/Down/Drop drops growing (`{$SNORT.DROP.GROWTH}`× over 24h average) | Average |
+| Snort: Busy/Down drops growing (`{$SNORT.DROP.GROWTH}`× over 24h average) | Average |
 | Snort: High CPU utilization (over `{$SNORT.CPU.MAX.WARN}` % for 5m) | Warning |
 | Snort: Instance is busy (over `{$SNORT.BUSY.MAX}` drops in 5m) | Warning |
 | Snort: No CPU data for 10m | Warning |
@@ -72,6 +75,8 @@ The *No traffic passed* trigger also fires on the unit that becomes standby afte
 | `{$SNORT.IPS.RATE.WARN}` | `50` | Intrusion events rate threshold |
 | `{$SNORT.BYPASS.BUSY.MAX}` | `50` | Packets/s bypassed because Snort is busy (5m average) |
 | `{$SNORT.PASSED.MIN}` | `100` | Passed packets/s during the last day that arm the *No traffic passed* trigger |
+| `{$SNORT.OUTAGE.POLLS}` | `6` | Polls (every 2 min) out of the last 15 minutes that must have busy/down drops for the *Stuck or down* trigger |
+| `{$SNORT.OUTAGE.DROPS}` | `1000` | Busy/down drops in 15 minutes needed for the *Stuck or down* trigger |
 
 ## How the CPU rows work
 
@@ -130,12 +135,20 @@ Indexes `.6`, `.7`, `.11` and `.12` have no clear match in FMC and are not monit
 - Snort memory, the number of Snort instances and the state of the individual Snort processes. Use the FMC REST API health metrics for those.
 - Details of intrusion events (signature, source and destination IP). Those are in syslog message 430001.
 
+## Alerting
+
+Only one trigger carries the tag `notify: it-networking`: **Snort: Stuck or down for 15m – manual restart likely needed**. It fires when any of these is true:
+
+- Snort drops packets as busy or down (`snort-busy*`, `snort-down*`) in at least `{$SNORT.OUTAGE.POLLS}` of the polls in the last 15 minutes, more than `{$SNORT.OUTAGE.DROPS}` in total
+- traffic bypasses Snort because it is down for 15 minutes
+- Snort passes no traffic for 15 minutes, although it did during the last day
+
+It recovers after 10 minutes without busy/down drops and bypass, with traffic passing again.
+
+Use the tag in an action condition (*Tag name `notify` equals `it-networking`*) to send this problem, for example by SMS, to the network team.
+
+Why not the other triggers: in practice `snort-busy-not-fp` drops come in short bursts of a few minutes that Snort handles on its own, with no impact on traffic. Alerting on *Instance is busy* or *High CPU* by SMS meant dozens of messages a week. A stuck Snort looks different: Snort CPU sits at a constant higher level and busy drops keep coming for tens of minutes until the instance is restarted. The other triggers stay in the template, so you still see them in the problem view and on dashboards.
+
 ## License
 
 MIT
-
-## Alerting
-
-The triggers that mean "Snort is getting full" carry the tag `notify: it-networking`:
-*High CPU utilization*, *Instance is busy*, *Packets bypassed – Snort busy* and *Busy/Down/Drop drops growing*.
-Use the tag in an action condition (*Tag name `notify` equals `it-networking`*) to send these problems, for example by SMS, to the network team only.

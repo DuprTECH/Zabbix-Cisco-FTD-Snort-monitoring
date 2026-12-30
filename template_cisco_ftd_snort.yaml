@@ -22,19 +22,6 @@ zabbix_export:
           tags:
             - tag: component
               value: snort
-          triggers:
-            - uuid: ab3663052fd5401ba1e4f8b222650d22
-              expression: 'avg(/APP Cisco FW Snort monitoring/snort.asp.bdd,1h)>{$SNORT.DROP.GROWTH}*avg(/APP Cisco FW Snort monitoring/snort.asp.bdd,1d) and avg(/APP Cisco FW Snort monitoring/snort.asp.bdd,1h)>{$SNORT.DROP.MIN}'
-              recovery_mode: RECOVERY_EXPRESSION
-              recovery_expression: 'avg(/APP Cisco FW Snort monitoring/snort.asp.bdd,1h)<2*avg(/APP Cisco FW Snort monitoring/snort.asp.bdd,1d)'
-              name: 'Snort: Busy/Down/Drop drops growing ({$SNORT.DROP.GROWTH}x over 24h average)'
-              priority: AVERAGE
-              description: 'Pred vypadkom Snortu dropy niekolko hodin rastu (rampa), potom spadnu na 0. Vcasne varovanie.'
-              tags:
-                - tag: component
-                  value: snort
-                - tag: notify
-                  value: it-networking
         - uuid: 461bba0695e843d5afc2a48b180621b3
           name: 'Snort: ASP drops Blocklisted+Blocked'
           type: CALCULATED
@@ -46,6 +33,39 @@ zabbix_export:
           tags:
             - tag: component
               value: snort
+        - uuid: d4df85bc84914659adc337a60f3f2b22
+          name: 'Snort ASP drops: busy + down'
+          type: DEPENDENT
+          key: snort.asp.busydown
+          description: 'Sum of all snort-busy* and snort-down* ASP drop counters, change per poll (without snort-drop, which are normal policy drops).'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var rows = JSON.parse(value), sum = 0;
+                  for (var i = 0; i < rows.length; i++) {
+                      var n = String(rows[i]['{#NAME}'] || '');
+                      if (/^snort-(busy|down)/.test(n)) sum += parseInt(rows[i]['{#CNT}'], 10) || 0;
+                  }
+                  return sum;
+            - type: SIMPLE_CHANGE
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: snort.asp.walk
+          tags:
+            - tag: component
+              value: snort
+          triggers:
+            - uuid: ab3663052fd5401ba1e4f8b222650d22
+              expression: 'avg(/APP Cisco FW Snort monitoring/snort.asp.busydown,1h)>{$SNORT.DROP.GROWTH}*avg(/APP Cisco FW Snort monitoring/snort.asp.busydown,1d) and avg(/APP Cisco FW Snort monitoring/snort.asp.busydown,1h)>{$SNORT.DROP.MIN}'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'avg(/APP Cisco FW Snort monitoring/snort.asp.busydown,1h)<2*avg(/APP Cisco FW Snort monitoring/snort.asp.busydown,1d)'
+              name: 'Snort: Busy/Down drops growing ({$SNORT.DROP.GROWTH}x over 24h average)'
+              priority: AVERAGE
+              description: 'Pred vypadkom Snortu dropy niekolko hodin rastu (rampa), potom spadnu na 0. Vcasne varovanie.'
+              tags:
+                - tag: component
+                  value: snort
         - uuid: af3145b007f74ddfaf74799a38f1ff74
           name: 'Snort: ASP drops blks-export-lim'
           type: DEPENDENT
@@ -364,8 +384,6 @@ zabbix_export:
               tags:
                 - tag: component
                   value: snort
-                - tag: notify
-                  value: it-networking
             - uuid: 6798f35ff7714f9f93cfd08ef392cf61
               expression: 'nodata(/APP Cisco FW Snort monitoring/snort.cpu,10m)=1'
               name: 'Snort: No CPU data for 10m'
@@ -506,8 +524,6 @@ zabbix_export:
               tags:
                 - tag: component
                   value: snort
-                - tag: notify
-                  value: it-networking
         - uuid: 42a59da328374a50bd7f01110ec3db35
           name: 'Snort: Packets bypassed due to Snort down'
           type: DEPENDENT
@@ -647,6 +663,12 @@ zabbix_export:
         - macro: '{$SNORT.IPS.RATE.WARN}'
           value: '50'
           description: 'Prah pre mieru intrusion eventov.'
+        - macro: '{$SNORT.OUTAGE.DROPS}'
+          value: '1000'
+          description: 'Busy/down ASP drops in 15m needed for the outage (SMS) trigger'
+        - macro: '{$SNORT.OUTAGE.POLLS}'
+          value: '6'
+          description: 'Min. polls (2m) with busy/down drops in 15m for the outage (SMS) trigger'
         - macro: '{$SNORT.PASSED.MIN}'
           value: '100'
           description: 'Ak Snort za posledny den spracoval aspon tolko pps a teraz 0, ide o vypadok.'
@@ -661,8 +683,6 @@ zabbix_export:
       tags:
         - tag: component
           value: snort
-        - tag: notify
-          value: it-networking
     - uuid: 303e7de106ee4f1ab31b5e2992d92ace
       expression: 'sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-down],5m)>0 or sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-down-no-app-info],5m)>0 or sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-down-inline-flow],5m)>0 or sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-down-in-fp],5m)>0 or sum(/APP Cisco FW Snort monitoring/snort.asp.drop[snort-down-not-fp],5m)>0'
       name: 'Snort: Instance is down (snort-down drops)'
@@ -671,6 +691,18 @@ zabbix_export:
       tags:
         - tag: component
           value: snort
+    - uuid: 1bdec02369d447e0ae99fa9c216ebb6f
+      expression: '(count(/APP Cisco FW Snort monitoring/snort.asp.busydown,15m,"gt",0)>={$SNORT.OUTAGE.POLLS} and sum(/APP Cisco FW Snort monitoring/snort.asp.busydown,15m)>{$SNORT.OUTAGE.DROPS}) or min(/APP Cisco FW Snort monitoring/snort.pkts.bypass.down,15m)>0 or (max(/APP Cisco FW Snort monitoring/snort.pkts.passed,15m)=0 and max(/APP Cisco FW Snort monitoring/snort.pkts.passed,1d)>{$SNORT.PASSED.MIN})'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: 'sum(/APP Cisco FW Snort monitoring/snort.asp.busydown,10m)=0 and max(/APP Cisco FW Snort monitoring/snort.pkts.bypass.down,10m)=0 and min(/APP Cisco FW Snort monitoring/snort.pkts.passed,5m)>0'
+      name: 'Snort: Stuck or down for 15m - manual restart likely needed'
+      priority: DISASTER
+      description: 'Snort keeps dropping packets as busy/down for at least {$SNORT.OUTAGE.POLLS} of the last ~7 polls (15m, more than {$SNORT.OUTAGE.DROPS} drops), traffic bypasses a down Snort for 15m, or Snort passes no traffic for 15m. Short busy spikes do not trigger it. Usually means a stuck Snort instance that needs a restart (FMC: Devices > Troubleshoot, or CLI: pmtool restartbyid / system support).'
+      tags:
+        - tag: component
+          value: snort
+        - tag: notify
+          value: it-networking
   graphs:
     - uuid: 31b1d0cfb5414d4faf9f4787fd806eae
       name: 'Snort: ASP drops Blocklisted/Blocked'
